@@ -32,7 +32,9 @@ export function ResourceStatus({ resource, empty }: {
       {resource.loading && <LinearProgress aria-label="Загрузка данных" />}
       {resource.error && <ErrorNotice error={resource.error} retry={resource.reload} />}
       {!resource.loading && !resource.error && empty && (
-        <Paper sx={{ p: 3 }}><Typography color="text.secondary">{empty}</Typography></Paper>
+        <Box sx={{ px: 2, py: 2, bgcolor: 'action.hover', borderRadius: 2 }}>
+          <Typography variant="body2" color="text.secondary">{empty}</Typography>
+        </Box>
       )}
     </>
   )
@@ -56,8 +58,8 @@ export function PageTitle({ title, description, back, action }: {
 export function Panel({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
     <Paper component="section" sx={{ p: { xs: 2, sm: 3 }, minWidth: 0 }}>
-      <Stack direction="row" spacing={1} sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-        <Typography component="h2" variant="h6">{title}</Typography>
+      <Stack direction="row" useFlexGap sx={{ gap: 1, flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+        <Typography component="h2" variant="h6" sx={{ overflowWrap: 'anywhere' }}>{title}</Typography>
         {action}
       </Stack>
       {children}
@@ -97,6 +99,28 @@ export function StatusFilter({ name, label, value, options }: {
       <MenuItem value="">Любой</MenuItem>
       {options.map((option) => <MenuItem key={option} value={option}>{statusLabel(option)}</MenuItem>)}
     </TextField>
+  )
+}
+
+export function FilterForm({ filtersKey, onSubmit, onReset, children }: {
+  filtersKey: string
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void
+  onReset: () => void
+  children: ReactNode
+}) {
+  const [resetCount, setResetCount] = useState(0)
+  return (
+    <Stack key={`${filtersKey}:${resetCount}`} component="form" aria-label="Фильтры" onSubmit={onSubmit}
+      direction="row" useFlexGap sx={{
+        gap: 1.5, flexWrap: 'wrap',
+        '& > .MuiFormControl-root': { width: { xs: '100%', sm: 'auto' }, maxWidth: '100%' },
+      }}>
+      {children}
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+        <Button type="submit" variant="contained">Применить</Button>
+        <Button onClick={() => { setResetCount((count) => count + 1); onReset() }}>Сбросить</Button>
+      </Stack>
+    </Stack>
   )
 }
 

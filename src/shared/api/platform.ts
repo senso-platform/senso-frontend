@@ -6,6 +6,7 @@ type Schemas = components['schemas']
 export type Gateway = Schemas['GatewayDto']
 export type Device = Schemas['DeviceDto']
 export type AlertRecord = Schemas['AlertDto']
+export type AlertSummary = Schemas['AlertSummaryDto']
 export type Measurement = Schemas['MeasurementDto']
 export type TelemetryPoint = Schemas['TelemetryPointDto']
 export type GatewayRegistration = Schemas['GatewayRegistration']
@@ -49,7 +50,7 @@ export const telemetryHistory = (id: string, filters: HistoryFilters, signal?: A
 export const listAlerts = (filters: AlertFilters, signal?: AbortSignal) =>
   read<Schemas['AlertPage']>('/alerts', signal, filters)
 export const getAlert = (id: string, signal?: AbortSignal) => read<AlertRecord>(`/alerts/${id}`, signal)
-export const alertSummary = (signal?: AbortSignal) => read<Schemas['AlertSummaryDto']>('/alerts/summary', signal)
+export const alertSummary = (signal?: AbortSignal) => read<AlertSummary>('/alerts/summary', signal)
 export const alertHistory = (id: string, signal?: AbortSignal) =>
   read<Schemas['AlertHistoryDto']>(`/alerts/${id}/history`, signal)
 export const changeAlert = (id: string, action: AlertAction) => write<AlertRecord>('post', `/alerts/${id}:${action}`)

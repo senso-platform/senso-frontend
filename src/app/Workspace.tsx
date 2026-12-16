@@ -70,7 +70,9 @@ function WorkspaceLayout() {
         <Container maxWidth="xl" component="main" sx={{ py: { xs: 3, md: 4 } }}>
           <Stack spacing={3}>
             {action.error && <ErrorNotice error={action.error} text="Не удалось завершить сеанс. Повторите выход." />}
-            <Suspense fallback={<LinearProgress aria-label="Загрузка страницы" />}><Outlet /></Suspense>
+            <Suspense fallback={<LinearProgress aria-label="Загрузка страницы" />}>
+              <Outlet context={summary} />
+            </Suspense>
           </Stack>
         </Container>
       </Box>

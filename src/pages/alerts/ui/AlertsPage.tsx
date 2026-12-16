@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { Alert, Button, Link, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from '@mui/material'
+import { Alert, Link, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from '@mui/material'
 import { Link as RouterLink, useSearchParams } from 'react-router'
 import { useRealtime } from '../../../features/realtime/model/realtime'
 import { listAlerts } from '../../../shared/api/platform'
 import type { AlertFilters } from '../../../shared/api/platform'
 import { useResource } from '../../../shared/api/useResource'
-import { CursorControls, PageTitle, ResourceStatus, StatusChip, StatusFilter } from '../../../shared/ui/ResourceView'
+import { CursorControls, FilterForm, PageTitle, ResourceStatus, StatusChip, StatusFilter } from '../../../shared/ui/ResourceView'
 import { formatDate, localDateTime, statusLabel, uuidPattern } from '../../../shared/ui/resource'
 import { useCursor } from '../../../shared/ui/useCursor'
 
@@ -71,7 +71,7 @@ export function AlertsPage() {
       <PageTitle title="Алерты" description="Журнал событий, повторных срабатываний и обработки" />
       <Paper sx={{ p: 2 }}>
         <Stack spacing={1.5}>
-          <Stack key={key} component="form" onSubmit={filter} direction="row" useFlexGap sx={{ gap: 1.5, flexWrap: 'wrap' }}>
+          <FilterForm filtersKey={key} onSubmit={filter} onReset={() => { setValidation(''); pagination.reset(''); setParams({}) }}>
             <StatusFilter name="severity" label="Важность" value={filters.severity} options={severities} />
             <StatusFilter name="status" label="Статус" value={filters.status} options={statuses} />
             <StatusFilter name="source" label="Источник" value={filters.source} options={sources} />
@@ -79,13 +79,11 @@ export function AlertsPage() {
               slotProps={{ htmlInput: { pattern: uuidPattern } }} />
             <TextField name="deviceId" label="ID устройства" defaultValue={filters.deviceId} size="small"
               slotProps={{ htmlInput: { pattern: uuidPattern } }} />
-            <TextField name="from" label="С" type="datetime-local" size="small" defaultValue={localValue(filters.from)}
+            <TextField name="from" label="Начало периода" type="datetime-local" size="small" defaultValue={localValue(filters.from)}
               slotProps={{ inputLabel: { shrink: true } }} />
-            <TextField name="to" label="По" type="datetime-local" size="small" defaultValue={localValue(filters.to)}
+            <TextField name="to" label="Конец периода" type="datetime-local" size="small" defaultValue={localValue(filters.to)}
               slotProps={{ inputLabel: { shrink: true } }} />
-            <Button type="submit" variant="contained">Применить</Button>
-            <Button disabled={!key && !validation} onClick={() => { setValidation(''); pagination.reset(''); setParams({}) }}>Сбросить</Button>
-          </Stack>
+          </FilterForm>
           {validation && <Alert severity="warning">{validation}</Alert>}
         </Stack>
       </Paper>
@@ -100,7 +98,9 @@ export function AlertsPage() {
             <TableBody>{resource.data.items.map((alert) => (
               <TableRow key={alert.id} hover>
                 <TableCell sx={{ minWidth: 175, overflowWrap: 'anywhere' }}>
-                  <Link component={RouterLink} to={`/alerts/${alert.id}`} underline="hover">{alert.message || alert.code}</Link>
+                  <Link component={RouterLink} to={`/alerts/${alert.id}`} state={{ listQuery: key }} underline="hover">
+                    {alert.message || alert.code}
+                  </Link>
                   {alert.message && <Typography variant="caption" component="p" color="text.secondary">{alert.code}</Typography>}
                 </TableCell>
                 <TableCell><StatusChip value={alert.severity} /></TableCell>

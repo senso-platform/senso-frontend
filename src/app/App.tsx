@@ -1,18 +1,18 @@
 import { lazy } from 'react'
 import { Route, Routes } from 'react-router'
+import { AlertsPage } from '../pages/alerts/ui/AlertsPage'
+import { DevicesPage } from '../pages/devices/ui/DevicesPage'
+import { GatewaysPage } from '../pages/gateways/ui/GatewaysPage'
 import { LoginPage } from '../pages/login/ui/LoginPage'
 import { NotFoundPage } from '../pages/not-found/ui/NotFoundPage'
+import { OverviewPage } from '../pages/overview/ui/OverviewPage'
+import { ProfilePage } from '../pages/profile/ui/ProfilePage'
 import { RegisterPage } from '../pages/register/ui/RegisterPage'
 import { Workspace } from './Workspace'
 
 const AlertPage = lazy(async () => ({ default: (await import('../pages/alerts/ui/AlertPage')).AlertPage }))
-const AlertsPage = lazy(async () => ({ default: (await import('../pages/alerts/ui/AlertsPage')).AlertsPage }))
 const DevicePage = lazy(async () => ({ default: (await import('../pages/devices/ui/DevicePage')).DevicePage }))
-const DevicesPage = lazy(async () => ({ default: (await import('../pages/devices/ui/DevicesPage')).DevicesPage }))
 const GatewayPage = lazy(async () => ({ default: (await import('../pages/gateways/ui/GatewayPage')).GatewayPage }))
-const GatewaysPage = lazy(async () => ({ default: (await import('../pages/gateways/ui/GatewaysPage')).GatewaysPage }))
-const OverviewPage = lazy(async () => ({ default: (await import('../pages/overview/ui/OverviewPage')).OverviewPage }))
-const ProfilePage = lazy(async () => ({ default: (await import('../pages/profile/ui/ProfilePage')).ProfilePage }))
 
 export function App() {
   return (

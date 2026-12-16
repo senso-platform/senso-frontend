@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import {
   Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Link, Paper, Stack, Table,
-  TableBody, TableCell, TableContainer, TableHead, TableRow, TextField,
+  TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography,
 } from '@mui/material'
 import { Link as RouterLink } from 'react-router'
 import { useRealtime } from '../../../features/realtime/model/realtime'
@@ -20,6 +20,7 @@ export function GatewaysPage() {
     (signal) => listGateways({ cursor: pagination.cursor }, signal))
   const [creating, setCreating] = useState(false)
   const [registration, setRegistration] = useState<GatewayRegistration>()
+  const [copyStatus, setCopyStatus] = useState('')
   const attempt = useRef<{ name: string; key: string }>(undefined)
   const action = useAction()
 
@@ -28,6 +29,7 @@ export function GatewaysPage() {
       if (attempt.current?.name !== name) attempt.current = { name, key: crypto.randomUUID() }
       const result = await createGateway(name, attempt.current.key)
       attempt.current = undefined
+      setCopyStatus('')
       setRegistration(result)
       setCreating(false)
       pagination.reset()
@@ -35,6 +37,15 @@ export function GatewaysPage() {
     }, (error) => {
       if (error.status === 409) invalidate('gateways')
     })
+  }
+
+  async function copyCredential(value: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopyStatus(`${label} скопирован.`)
+    } catch {
+      setCopyStatus('Не удалось скопировать. Выделите значение в поле и скопируйте его вручную.')
+    }
   }
 
   return (
@@ -74,8 +85,22 @@ export function GatewaysPage() {
           <DialogContent>
             <Stack spacing={2} sx={{ pt: 1 }}>
               <Alert severity="warning">Сохраните пароль в безопасном месте. Сервер показывает его только при создании шлюза.</Alert>
-              <TextField label="MQTT-логин" value={registration.gateway.externalId} slotProps={{ input: { readOnly: true } }} />
-              <TextField label="MQTT-пароль" value={registration.mqttPassword} slotProps={{ input: { readOnly: true }, htmlInput: { autoComplete: 'off' } }} />
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+                <TextField fullWidth label="MQTT-логин" value={registration.gateway.externalId} slotProps={{ input: { readOnly: true } }} />
+                <Button aria-label="Скопировать MQTT-логин" onClick={() => { void copyCredential(registration.gateway.externalId, 'MQTT-логин') }}>
+                  Копировать
+                </Button>
+              </Stack>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+                <TextField fullWidth label="MQTT-пароль" value={registration.mqttPassword}
+                  slotProps={{ input: { readOnly: true }, htmlInput: { autoComplete: 'off' } }} />
+                <Button aria-label="Скопировать MQTT-пароль" onClick={() => { void copyCredential(registration.mqttPassword, 'MQTT-пароль') }}>
+                  Копировать
+                </Button>
+              </Stack>
+              <Typography role="status" variant="body2" color="text.secondary" sx={{ minHeight: '1.5em' }}>
+                {copyStatus}
+              </Typography>
             </Stack>
           </DialogContent>
           <DialogActions>

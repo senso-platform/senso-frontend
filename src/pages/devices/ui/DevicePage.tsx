@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Button, Chip, Link, Stack } from '@mui/material'
 import { Link as RouterLink, useParams } from 'react-router'
 import { useRealtime } from '../../../features/realtime/model/realtime'
+import { metricLabel, unitLabel } from '../../../features/telemetry/model/metrics'
 import { TelemetryPanel } from '../../../features/telemetry/ui/TelemetryPanel'
 import { changeDevice, getDevice, renameDevice } from '../../../shared/api/platform'
 import type { Device, DeviceAction } from '../../../shared/api/platform'
@@ -9,6 +10,7 @@ import { useAction } from '../../../shared/api/useAction'
 import { useResource } from '../../../shared/api/useResource'
 import { Details, ErrorNotice, JsonDetails, NameDialog, PageTitle, Panel, ResourceStatus, StatusChip } from '../../../shared/ui/ResourceView'
 import { formatDate, isUuid } from '../../../shared/ui/resource'
+import { useListPath } from '../../../shared/ui/useListPath'
 
 const actions: Record<Device['status'], [DeviceAction, string][]> = {
   PENDING: [['approve', 'Одобрить'], ['reject', 'Отклонить']],
@@ -24,6 +26,7 @@ export function DevicePage() {
 }
 
 function DeviceDetails({ id }: { id: string }) {
+  const backTo = useListPath('/devices')
   const { versions, live, invalidate } = useRealtime()
   const resource = useResource(id, versions.devices, (signal) => getDevice(id, signal))
   const [editing, setEditing] = useState(false)
@@ -49,7 +52,7 @@ function DeviceDetails({ id }: { id: string }) {
 
   return (
     <>
-      <PageTitle title={device?.name || device?.externalId || 'Устройство'} back={{ to: '/devices', label: 'Устройства' }}
+      <PageTitle title={device?.name || device?.externalId || 'Устройство'} back={{ to: backTo, label: 'Устройства' }}
         action={device && <Button variant="outlined" disabled={transition.pending} onClick={() => { rename.clear(); setEditing(true) }}>Переименовать</Button>} />
       <ResourceStatus resource={resource} />
       {device && (
@@ -65,7 +68,9 @@ function DeviceDetails({ id }: { id: string }) {
                 ['Одобрено', formatDate(device.approvedAt)], ['Кем одобрено', device.approvedBy],
                 ['Метрики', device.capabilities.length ? (
                   <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: 'wrap' }}>
-                    {device.capabilities.map(({ metric, unit }, index) => <Chip key={`${metric}-${index}`} size="small" label={unit ? `${metric} · ${unit}` : metric} />)}
+                    {device.capabilities.map(({ metric, unit }, index) => (
+                      <Chip key={`${metric}-${index}`} size="small" label={[metricLabel(metric), unitLabel(unit)].filter(Boolean).join(' · ')} />
+                    ))}
                   </Stack>
                 ) : '—'],
               ]} />

@@ -1,11 +1,11 @@
 import type { FormEvent } from 'react'
-import { Button, Link, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField } from '@mui/material'
+import { Link, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField } from '@mui/material'
 import { Link as RouterLink, useSearchParams } from 'react-router'
 import { useRealtime } from '../../../features/realtime/model/realtime'
 import { listDevices } from '../../../shared/api/platform'
 import type { DeviceFilters } from '../../../shared/api/platform'
 import { useResource } from '../../../shared/api/useResource'
-import { CursorControls, PageTitle, ResourceStatus, StatusChip, StatusFilter } from '../../../shared/ui/ResourceView'
+import { CursorControls, FilterForm, PageTitle, ResourceStatus, StatusChip, StatusFilter } from '../../../shared/ui/ResourceView'
 import { formatDate, uuidPattern } from '../../../shared/ui/resource'
 import { useCursor } from '../../../shared/ui/useCursor'
 
@@ -43,7 +43,7 @@ export function DevicesPage() {
     <>
       <PageTitle title="Устройства" description="Реестр устройств, обнаруженных шлюзами" />
       <Paper sx={{ p: 2 }}>
-        <Stack key={key} component="form" onSubmit={filter} direction="row" useFlexGap sx={{ gap: 1.5, flexWrap: 'wrap' }}>
+        <FilterForm filtersKey={key} onSubmit={filter} onReset={() => { pagination.reset(''); setParams({}) }}>
           <TextField name="q" label="Имя или внешний ID" defaultValue={filters.q} size="small"
             slotProps={{ htmlInput: { maxLength: 128 } }} />
           <StatusFilter name="status" label="Статус" value={filters.status} options={statuses} />
@@ -52,9 +52,7 @@ export function DevicesPage() {
             slotProps={{ htmlInput: { pattern: '[a-zA-Z0-9_]{2,32}' } }} />
           <TextField name="gatewayId" label="ID шлюза" defaultValue={filters.gatewayId} size="small"
             slotProps={{ htmlInput: { pattern: uuidPattern } }} />
-          <Button type="submit" variant="contained">Применить</Button>
-          <Button disabled={!key} onClick={() => { pagination.reset(''); setParams({}) }}>Сбросить</Button>
-        </Stack>
+        </FilterForm>
       </Paper>
       <ResourceStatus resource={resource} empty={resource.data?.items.length === 0 ? 'Устройства по заданным параметрам не найдены.' : undefined} />
       {!!resource.data?.items.length && (
@@ -67,7 +65,9 @@ export function DevicesPage() {
             <TableBody>{resource.data.items.map((device) => (
               <TableRow key={device.id} hover>
                 <TableCell sx={{ minWidth: 150, overflowWrap: 'anywhere' }}>
-                  <Link component={RouterLink} to={`/devices/${device.id}`} underline="hover">{device.name || device.externalId}</Link>
+                  <Link component={RouterLink} to={`/devices/${device.id}`} state={{ listQuery: key }} underline="hover">
+                    {device.name || device.externalId}
+                  </Link>
                 </TableCell>
                 <TableCell>{device.deviceType}</TableCell>
                 <TableCell><StatusChip value={device.status} /></TableCell>

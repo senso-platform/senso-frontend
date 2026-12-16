@@ -1,8 +1,10 @@
 import { Box, Button, Divider, Link, Paper, Stack, Typography } from '@mui/material'
-import { Link as RouterLink } from 'react-router'
+import { Link as RouterLink, useOutletContext } from 'react-router'
 import { useRealtime } from '../../../features/realtime/model/realtime'
-import { alertSummary, listAlerts, listDevices, listGateways } from '../../../shared/api/platform'
+import { listAlerts, listDevices, listGateways } from '../../../shared/api/platform'
+import type { AlertSummary } from '../../../shared/api/platform'
 import { useResource } from '../../../shared/api/useResource'
+import type { Resource } from '../../../shared/api/useResource'
 import { PageTitle, Panel, ResourceStatus, StatusChip } from '../../../shared/ui/ResourceView'
 import { formatDate, formatNumber } from '../../../shared/ui/resource'
 
@@ -14,7 +16,7 @@ const summaryLabels = [
 
 export function OverviewPage() {
   const { versions } = useRealtime()
-  const summary = useResource('summary', versions.alerts, alertSummary)
+  const summary = useOutletContext<Resource<AlertSummary>>()
   const alerts = useResource('alerts', versions.alerts, (signal) => listAlerts({ limit: 5 }, signal))
   const gateways = useResource('gateways', versions.gateways, (signal) => listGateways({ limit: 5 }, signal))
   const devices = useResource('pending', versions.devices, (signal) => listDevices({ status: 'PENDING', limit: 5 }, signal))

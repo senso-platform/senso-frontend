@@ -7,6 +7,7 @@ import { useAction } from '../../../shared/api/useAction'
 import { useResource } from '../../../shared/api/useResource'
 import { Details, ErrorNotice, JsonDetails, PageTitle, Panel, ResourceStatus, StatusChip } from '../../../shared/ui/ResourceView'
 import { formatDate, formatNumber, isUuid, statusLabel } from '../../../shared/ui/resource'
+import { useListPath } from '../../../shared/ui/useListPath'
 
 export function AlertPage() {
   const id = (useParams().id ?? '').toLowerCase()
@@ -15,6 +16,7 @@ export function AlertPage() {
 }
 
 function AlertDetails({ id }: { id: string }) {
+  const backTo = useListPath('/alerts')
   const { versions, invalidate } = useRealtime()
   const resource = useResource(`alert:${id}`, versions.alerts, (signal) => getAlert(id, signal))
   const history = useResource(`history:${id}`, versions.alerts, (signal) => alertHistory(id, signal))
@@ -31,7 +33,7 @@ function AlertDetails({ id }: { id: string }) {
   return (
     <>
       <PageTitle title={alert?.message || alert?.code || 'Алерт'} description={alert?.message ? alert.code : undefined}
-        back={{ to: '/alerts', label: 'Алерты' }} />
+        back={{ to: backTo, label: 'Алерты' }} />
       <ResourceStatus resource={resource} />
       {alert && (
         <>
