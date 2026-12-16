@@ -1,7 +1,7 @@
 import type { FormEvent } from 'react'
-import { Button, LinearProgress, Stack, TextField, Typography } from '@mui/material'
+import { Alert, Button, LinearProgress, Stack, TextField, Typography } from '@mui/material'
 import { Link, Navigate, useLocation } from 'react-router'
-import { login, useSession } from '../../../shared/api/session'
+import { login, retryLogout, useSession } from '../../../shared/api/session'
 import { useAction } from '../../../shared/api/useAction'
 import { PageLayout } from '../../../shared/ui/PageLayout'
 import { ErrorNotice } from '../../../shared/ui/ResourceView'
@@ -27,6 +27,11 @@ export function LoginPage() {
       <Typography variant="h1">Вход</Typography>
       <Stack component="form" onSubmit={submit} spacing={2} sx={{ width: '100%', textAlign: 'left' }}>
         {session.status === 'loading' && <LinearProgress aria-label="Восстановление сеанса" />}
+        {session.status === 'anonymous' && session.logoutPending && (
+          <Alert severity="info" action={<Button color="inherit" size="small" onClick={() => { void retryLogout() }}>Повторить</Button>}>
+            Вы вышли из приложения. Завершение сеанса на сервере ожидает подключения.
+          </Alert>
+        )}
         {action.error && <ErrorNotice error={action.error} text={action.error.status === 401 ? 'Проверьте почту и пароль.' : undefined} />}
         <TextField required name="email" label="Электронная почта" type="email" autoComplete="email" />
         <TextField required name="password" label="Пароль" type="password" autoComplete="current-password" />

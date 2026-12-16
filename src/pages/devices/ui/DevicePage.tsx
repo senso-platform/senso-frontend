@@ -8,7 +8,7 @@ import { changeDevice, getDevice, renameDevice } from '../../../shared/api/platf
 import type { Device, DeviceAction } from '../../../shared/api/platform'
 import { useAction } from '../../../shared/api/useAction'
 import { useResource } from '../../../shared/api/useResource'
-import { Details, ErrorNotice, JsonDetails, NameDialog, PageTitle, Panel, ResourceStatus, StatusChip } from '../../../shared/ui/ResourceView'
+import { ConfirmActionDialog, Details, ErrorNotice, JsonDetails, NameDialog, PageTitle, Panel, ResourceStatus, StatusChip } from '../../../shared/ui/ResourceView'
 import { formatDate, isUuid } from '../../../shared/ui/resource'
 import { useListPath } from '../../../shared/ui/useListPath'
 
@@ -30,6 +30,7 @@ function DeviceDetails({ id }: { id: string }) {
   const { versions, live, invalidate } = useRealtime()
   const resource = useResource(id, versions.devices, (signal) => getDevice(id, signal))
   const [editing, setEditing] = useState(false)
+  const [confirming, setConfirming] = useState<'reject' | 'disable'>()
   const rename = useAction()
   const transition = useAction()
   const device = resource.data
@@ -45,9 +46,19 @@ function DeviceDetails({ id }: { id: string }) {
   function transitionTo(action: DeviceAction) {
     void transition.run(async () => {
       await changeDevice(id, action)
+      setConfirming(undefined)
       invalidate('devices')
       invalidate('telemetry')
     }, (error) => { if (error.status === 409) invalidate('devices') })
+  }
+
+  function chooseTransition(action: DeviceAction) {
+    if (action === 'reject' || action === 'disable') {
+      transition.clear()
+      setConfirming(action)
+    } else {
+      transitionTo(action)
+    }
   }
 
   return (
@@ -59,7 +70,7 @@ function DeviceDetails({ id }: { id: string }) {
         <>
           <Panel title="Сведения об устройстве">
             <Stack spacing={2}>
-              {transition.error && <ErrorNotice error={transition.error} />}
+              {!confirming && transition.error && <ErrorNotice error={transition.error} />}
               <Details rows={[
                 ['Статус', <StatusChip value={device.status} />], ['Связь', <StatusChip value={device.connectivity} />],
                 ['Тип', device.deviceType], ['Внешний ID', device.externalId], ['ID устройства', device.id],
@@ -77,7 +88,7 @@ function DeviceDetails({ id }: { id: string }) {
               <Stack direction="row" useFlexGap spacing={1} sx={{ flexWrap: 'wrap' }}>
                 {actions[device.status]?.map(([action, label]) => (
                   <Button key={action} variant={action === 'approve' || action === 'enable' ? 'contained' : 'outlined'}
-                    disabled={transition.pending || resource.loading} onClick={() => { transitionTo(action) }}>{label}</Button>
+                    disabled={transition.pending || resource.loading} onClick={() => { chooseTransition(action) }}>{label}</Button>
                 ))}
                 <Button component={RouterLink} to={`/alerts?deviceId=${id}`}>Алерты устройства</Button>
               </Stack>
@@ -89,6 +100,17 @@ function DeviceDetails({ id }: { id: string }) {
       )}
       {editing && <NameDialog title="Переименовать устройство" initial={device?.name} pending={rename.pending}
         error={rename.error} save={renameTo} onClose={() => { setEditing(false) }} />}
+      {device && confirming && (
+        <ConfirmActionDialog
+          title={`${confirming === 'reject' ? 'Отклонить' : 'Отключить'} «${device.name || device.externalId}»?`}
+          description={confirming === 'reject'
+            ? 'Устройство не будет допущено к сбору измерений.'
+            : 'Платформа перестанет сохранять новые показания. История измерений сохранится.'}
+          confirmLabel={confirming === 'reject' ? 'Отклонить устройство' : 'Отключить устройство'}
+          pending={transition.pending} error={transition.error} confirm={() => { transitionTo(confirming) }}
+          onClose={() => { transition.clear(); setConfirming(undefined) }}
+        />
+      )}
     </>
   )
 }

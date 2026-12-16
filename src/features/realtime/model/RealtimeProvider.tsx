@@ -7,6 +7,7 @@ import { realtimeContext } from './realtime'
 import type { StreamStatus, Topic } from './realtime'
 
 const initialVersions = { gateways: 0, devices: 0, alerts: 0, telemetry: 0 }
+const pollingInterval = 10_000
 
 function liveMeasurements(payload: unknown, deviceId?: string): Measurement[] {
   if (!deviceId || typeof payload !== 'object' || !payload
@@ -33,6 +34,7 @@ export function RealtimeProvider({ children, deviceId }: { children: ReactNode; 
     const lifetime = new AbortController()
     let subscription = deviceId
     let delay = 1000
+    let ready = false
     let retry: ReturnType<typeof setTimeout> | undefined
     let batch: ReturnType<typeof setTimeout> | undefined
     const changes = new Set<Topic>()
@@ -56,6 +58,7 @@ export function RealtimeProvider({ children, deviceId }: { children: ReactNode; 
       if (lifetime.signal.aborted) return
       switch (name) {
         case 'stream.ready':
+          ready = true
           delay = 1000
           setStream({ deviceId, status: subscription === deviceId ? 'online' : 'limited' })
           schedule('alerts', 'devices', 'gateways', 'telemetry')
@@ -102,17 +105,26 @@ export function RealtimeProvider({ children, deviceId }: { children: ReactNode; 
         const status = getApiError(problem).status
         if (subscription && (status === 400 || status === 403 || status === 404)) {
           subscription = undefined
-          if (!lifetime.signal.aborted) setMeasurements({ deviceId, items: [] })
         }
         if (status === 429) delay = Math.max(delay, 5000)
       } finally {
         clearTimeout(watchdog)
       }
       if (lifetime.signal.aborted) return
+      ready = false
+      setMeasurements({ deviceId, items: [] })
       setStream({ deviceId, status: 'retrying' })
       retry = setTimeout(() => { void connect() }, delay)
       delay = Math.min(delay * 2, 30_000)
     }
+
+    const poll = setInterval(() => {
+      if (!ready) {
+        setStream((current) => current.deviceId === deviceId && current.status === 'retrying'
+          ? current : { deviceId, status: 'retrying' })
+        schedule('alerts', 'devices', 'gateways', 'telemetry')
+      }
+    }, pollingInterval)
 
     // Let the service see the old transport close before opening the new subscription.
     retry = setTimeout(() => {
@@ -124,6 +136,7 @@ export function RealtimeProvider({ children, deviceId }: { children: ReactNode; 
       lifetime.abort()
       clearTimeout(retry)
       clearTimeout(batch)
+      clearInterval(poll)
     }
   }, [deviceId])
 

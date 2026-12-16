@@ -13,6 +13,12 @@ import { metricLabel, unitLabel } from '../model/metrics'
 import { MeasurementChart } from './MeasurementChart'
 
 const resolutionLabels: Record<string, string> = { raw: 'Исходные значения', '1m': 'По минутам', '1h': 'По часам' }
+const emptyMeasurements: Record<Device['status'], string> = {
+  PENDING: 'Одобрите устройство в его карточке. После этого здесь появятся новые показания.',
+  REJECTED: 'Устройство отклонено. Новые показания не сохраняются.',
+  DISABLED: 'Включите устройство, чтобы возобновить сбор показаний.',
+  ACTIVE: 'Измерений пока нет. Проверьте подключение датчика и дождитесь передачи показаний.',
+}
 const filterMetrics = createFilterOptions<string>({ stringify: (metric) => `${metricLabel(metric)} ${metric}` })
 const telemetryFormLayout = {
   display: 'grid', gap: 1.5, alignItems: 'start',
@@ -59,6 +65,9 @@ function HistoryResult({ deviceId, query, revision, unit }: { deviceId: string; 
 
   return (
     <>
+      {data && <Typography variant="subtitle2">
+        {metricLabel(query.metric)} · {formatDate(query.from)} — {formatDate(query.to)}
+      </Typography>}
       <ResourceStatus resource={history} empty={data?.points.length === 0 ? 'За выбранный период измерений нет.' : undefined} />
       {!!data?.points.length && <Typography variant="body2" color="text.secondary">
         Разрешение ответа · {resolutionLabels[data.resolution] ?? data.resolution}
@@ -67,7 +76,8 @@ function HistoryResult({ deviceId, query, revision, unit }: { deviceId: string; 
       </Typography>}
       {!!data?.points.length && (
         <>
-          <MeasurementChart points={data.points} metric={metricLabel(query.metric)} unit={unit} from={query.from} to={query.to} />
+          <MeasurementChart points={data.points} metric={metricLabel(query.metric)} unit={unit}
+            from={query.from} to={query.to} resolution={data.resolution} />
           <PointsTable key={requestKey} points={data.points} aggregated={data.resolution !== 'raw'} />
         </>
       )}
@@ -81,7 +91,9 @@ export function TelemetryPanel({ device, revision, live }: { device: Device; rev
   const [customRange, setCustomRange] = useState<ReturnType<typeof lastHour>>()
   const [selectedMetric, setSelectedMetric] = useState<string | null>()
   const [metricInput, setMetricInput] = useState<string>()
+  const [manualMetric, setManualMetric] = useState<string>()
   const [query, setQuery] = useState<HistoryFilters>()
+  const [resolution, setResolution] = useState('raw')
   const [requestNumber, setRequestNumber] = useState(0)
   const [validation, setValidation] = useState('')
   const units = new Map(device.capabilities.map((capability) => [capability.metric, unitLabel(capability.unit)]))
@@ -98,20 +110,29 @@ export function TelemetryPanel({ device, revision, live }: { device: Device; rev
   const metrics = [...new Set([...units.keys(), ...measurements.keys()])].sort()
   const defaultMetric = device.capabilities[0]?.metric ?? metrics[0] ?? null
   const metricValue = selectedMetric === undefined ? defaultMetric : selectedMetric
-  const inputValue = metricInput ?? metricValue ?? ''
+  const inputValue = metricInput ?? (metricValue ? metricLabel(metricValue) : '')
   const range = customRange ?? relativeRange
+  const enteredMetric = inputValue.trim().toLowerCase()
+  const metric = manualMetric === undefined
+    ? (metricInput === undefined ? metricValue : metrics.find((option) => (
+      option.toLowerCase() === enteredMetric || metricLabel(option).toLowerCase() === enteredMetric
+    )))
+    : manualMetric.trim()
+  const draftChanged = query && (query.metric !== metric || query.resolution !== resolution
+    || localDateTime(new Date(query.from)) !== range.from || localDateTime(new Date(query.to)) !== range.to)
 
   function loadHistory(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const data = new FormData(event.currentTarget)
     const period = customRange ?? lastHour()
     const from = new Date(period.from)
     const to = new Date(period.to)
-    const metric = inputValue.trim()
-    const resolution = String(data.get('resolution'))
     const days = resolution === '1m' ? 6 : 365
-    if (!metric || !(from < to)) {
-      setValidation('Укажите метрику и период с началом раньше окончания.')
+    if (!metric) {
+      setValidation('Выберите метрику из списка или укажите её точный код.')
+      return
+    }
+    if (!(from < to)) {
+      setValidation('Укажите период с началом раньше окончания.')
       return
     }
     if (to.getTime() - from.getTime() > days * 86_400_000) {
@@ -127,7 +148,7 @@ export function TelemetryPanel({ device, revision, live }: { device: Device; rev
   return (
     <>
       <Panel title="Последние измерения" action={<Button onClick={latest.reload} disabled={latest.loading || latest.refreshing}>Обновить</Button>}>
-        <ResourceStatus resource={latest} empty={!rows.length ? 'Сохранённых измерений пока нет.' : undefined} />
+        <ResourceStatus resource={latest} empty={!rows.length ? emptyMeasurements[device.status] : undefined} />
         {!!rows.length && (
           <TableContainer>
             <Table size="small" aria-label="Последние измерения">
@@ -155,9 +176,11 @@ export function TelemetryPanel({ device, revision, live }: { device: Device; rev
       }>
         <Stack spacing={2}>
           <Stack component="form" onSubmit={loadHistory} sx={telemetryFormLayout}>
-            <Autocomplete freeSolo forcePopupIcon openOnFocus size="small" options={metrics} filterOptions={filterMetrics}
-              value={metricValue} inputValue={inputValue} onChange={(_, value) => { setSelectedMetric(value) }}
-              onInputChange={(_, value) => { setMetricInput(value) }}
+            {manualMetric === undefined ? <Autocomplete forcePopupIcon openOnFocus clearOnBlur={false} size="small"
+              options={metrics} filterOptions={filterMetrics} getOptionLabel={metricLabel}
+              value={metricValue} inputValue={inputValue}
+              onChange={(_, value) => { setSelectedMetric(value); setMetricInput(undefined); setValidation('') }}
+              onInputChange={(_, value, reason) => { if (reason === 'input') setMetricInput(value) }}
               openText="Показать метрики" closeText="Скрыть метрики" clearText="Очистить метрику"
               renderOption={(props, metric) => {
                 const { key, ...optionProps } = props
@@ -166,19 +189,29 @@ export function TelemetryPanel({ device, revision, live }: { device: Device; rev
               }}
               renderInput={(props) => <TextField {...props} label="Метрика" required
                 slotProps={{ ...props.slotProps, htmlInput: { ...props.slotProps.htmlInput, maxLength: 64 } }} />}
-            />
+            /> : <TextField label="Код метрики" value={manualMetric} required size="small"
+              onChange={(event) => { setManualMetric(event.target.value) }}
+              slotProps={{ htmlInput: { maxLength: 64 } }} />}
             <TextField name="from" label="Начало периода" type="datetime-local" required value={range.from} size="small"
               onChange={(event) => { setCustomRange({ ...range, from: event.target.value }) }}
               slotProps={{ inputLabel: { shrink: true } }} />
             <TextField name="to" label="Конец периода" type="datetime-local" required value={range.to} size="small"
               onChange={(event) => { setCustomRange({ ...range, to: event.target.value }) }}
               slotProps={{ inputLabel: { shrink: true } }} />
-            <TextField name="resolution" label="Разрешение" defaultValue="raw" select size="small">
+            <TextField name="resolution" label="Разрешение" value={resolution} select size="small"
+              onChange={(event) => { setResolution(event.target.value) }}>
               {Object.entries(resolutionLabels).map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
             </TextField>
             <Button type="submit" variant="contained">Показать</Button>
+            <Button type="button" size="small" sx={{ gridColumn: '1 / -1', justifySelf: 'start' }}
+              onClick={() => { setManualMetric(manualMetric === undefined ? '' : undefined); setValidation('') }}>
+              {manualMetric === undefined ? 'Ввести код метрики' : 'Выбрать из списка'}
+            </Button>
           </Stack>
           {validation && <Alert severity="warning">{validation}</Alert>}
+          {draftChanged && <Typography variant="body2" color="text.secondary">
+            Показан предыдущий запрос. Нажмите «Показать», чтобы применить новые параметры.
+          </Typography>}
           {query && <HistoryResult deviceId={device.id} query={query} revision={`${revision}:${requestNumber}`} unit={units.get(query.metric)} />}
         </Stack>
       </Panel>

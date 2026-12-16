@@ -1,12 +1,13 @@
 import type { FormEvent } from 'react'
-import { Link, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField } from '@mui/material'
+import { Button, Link, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField } from '@mui/material'
 import { Link as RouterLink, useSearchParams } from 'react-router'
+import { RegistryFilter } from '../../../features/registry/ui/RegistryFilter'
 import { useRealtime } from '../../../features/realtime/model/realtime'
 import { listDevices } from '../../../shared/api/platform'
 import type { DeviceFilters } from '../../../shared/api/platform'
 import { useResource } from '../../../shared/api/useResource'
 import { CursorControls, FilterForm, PageTitle, ResourceStatus, StatusChip, StatusFilter } from '../../../shared/ui/ResourceView'
-import { formatDate, uuidPattern } from '../../../shared/ui/resource'
+import { formatDate } from '../../../shared/ui/resource'
 import { useCursor } from '../../../shared/ui/useCursor'
 
 const statuses = ['PENDING', 'ACTIVE', 'REJECTED', 'DISABLED']
@@ -50,11 +51,13 @@ export function DevicesPage() {
           <StatusFilter name="connectivity" label="Связь" value={filters.connectivity} options={connectivity} />
           <TextField name="type" label="Тип" defaultValue={filters.type} size="small"
             slotProps={{ htmlInput: { pattern: '[a-zA-Z0-9_]{2,32}' } }} />
-          <TextField name="gatewayId" label="ID шлюза" defaultValue={filters.gatewayId} size="small"
-            slotProps={{ htmlInput: { pattern: uuidPattern } }} />
+          <RegistryFilter kind="gateway" value={filters.gatewayId} />
         </FilterForm>
       </Paper>
-      <ResourceStatus resource={resource} empty={resource.data?.items.length === 0 ? 'Устройства по заданным параметрам не найдены.' : undefined} />
+      <ResourceStatus resource={resource} empty={resource.data?.items.length === 0
+        ? (key ? 'Устройства по заданным параметрам не найдены.' : 'Устройств пока нет. Они появятся, когда подключённый шлюз обнаружит датчики.')
+        : undefined}
+        emptyAction={!key && <Button component={RouterLink} to="/gateways" size="small">Перейти к шлюзам</Button>} />
       {!!resource.data?.items.length && (
         <TableContainer component={Paper}>
           <Table aria-label="Устройства">

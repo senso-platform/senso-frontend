@@ -38,8 +38,10 @@ export function OverviewPage() {
         )}
       </Panel>
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' }, gap: 3 }}>
-        <Panel title="Шлюзы" action={<Button component={RouterLink} to="/gateways">Все шлюзы</Button>}>
-          <ResourceStatus resource={gateways} empty={gateways.data?.items.length === 0 ? 'Шлюзов пока нет.' : undefined} />
+        <Panel title="Шлюзы" action={gateways.data?.items.length !== 0 && <Button component={RouterLink} to="/gateways">Все шлюзы</Button>}>
+          <ResourceStatus resource={gateways} empty={gateways.data?.items.length === 0
+            ? 'Добавьте шлюз, чтобы подключить датчики или эмулятор и получать показания.' : undefined}
+            emptyAction={<Button component={RouterLink} to="/gateways" variant="contained" size="small">Подключить шлюз</Button>} />
           <Stack divider={<Divider />}>
             {gateways.data?.items.map((gateway) => (
               <Stack direction="row" spacing={1} key={gateway.id} sx={{ py: 1.25, justifyContent: 'space-between' }}>

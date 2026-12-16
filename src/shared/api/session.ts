@@ -8,16 +8,22 @@ type LoginResult = components['schemas']['LoginResponse']
 export type LoginRequest = components['schemas']['LoginRequest']
 
 type Session =
-  | { status: 'loading' | 'anonymous' | 'authenticated' }
+  | { status: 'loading' }
+  | { status: 'authenticated' }
+  | { status: 'anonymous'; logoutPending: boolean }
   | { status: 'error'; error: ApiError }
 
 let session: Session = { status: 'loading' }
 let token: { value: string; expiresAt: number; subject?: string } | undefined
 let generation = 0
 let refreshRequest: Promise<string> | undefined
+let logoutRequest: Promise<void> | undefined
+let pendingInMemory = false
+let logoutStorageAvailable = true
 const listeners = new Set<() => void>()
 const channel = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel('senso-session')
 const lockName = 'senso-refresh-cookie'
+const logoutMarker = 'senso-pending-logout'
 
 function publish(next: Session) {
   session = next
@@ -27,10 +33,47 @@ function publish(next: Session) {
 function reset() {
   generation++
   token = undefined
-  publish({ status: 'anonymous' })
+  publish({ status: 'anonymous', logoutPending: hasPendingLogout() })
 }
 
-channel?.addEventListener('message', reset)
+function hasPendingLogout() {
+  if (logoutStorageAvailable) {
+    try { return localStorage.getItem(logoutMarker) === '1' } catch { logoutStorageAvailable = false }
+  }
+  return pendingInMemory
+}
+
+function showLogoutStatus() {
+  if (session.status === 'anonymous') publish({ status: 'anonymous', logoutPending: hasPendingLogout() })
+}
+
+function markLogout(pending: boolean) {
+  pendingInMemory = pending
+  try {
+    if (pending) localStorage.setItem(logoutMarker, '1')
+    else localStorage.removeItem(logoutMarker)
+    logoutStorageAvailable = true
+  } catch {
+    logoutStorageAvailable = false
+  }
+  showLogoutStatus()
+}
+
+channel?.addEventListener('message', ({ data }) => {
+  if (data !== 'login' && data !== 'logout') return
+  pendingInMemory = data === 'logout'
+  reset()
+})
+
+window.addEventListener('storage', (event) => {
+  if (event.key !== logoutMarker) return
+  if (hasPendingLogout() && session.status !== 'anonymous') reset()
+  else showLogoutStatus()
+})
+
+window.addEventListener('online', () => {
+  if (hasPendingLogout()) void retryLogout()
+})
 
 function subscribe(listener: () => void) {
   listeners.add(listener)
@@ -39,6 +82,10 @@ function subscribe(listener: () => void) {
 
 export function useSession() {
   return useSyncExternalStore(subscribe, () => session)
+}
+
+export function sessionSubject() {
+  return token?.subject
 }
 
 function subjectOf(jwt: string): string | undefined {
@@ -76,7 +123,7 @@ function refresh() {
   const priorSubject = token?.subject
 
   refreshRequest = withCookieLock(async () => {
-    if (generation !== currentGeneration) throw new DOMException('Session changed', 'AbortError')
+    if (generation !== currentGeneration || hasPendingLogout()) throw new DOMException('Session changed', 'AbortError')
     const { data } = await apiClient.post<LoginResult>('/auth/refresh')
     if (generation !== currentGeneration) throw new DOMException('Session changed', 'AbortError')
     return storeToken(data, priorSubject)
@@ -88,6 +135,11 @@ function refresh() {
 }
 
 export async function restoreSession() {
+  if (hasPendingLogout()) {
+    reset()
+    void retryLogout()
+    return
+  }
   const currentGeneration = generation
   publish({ status: 'loading' })
   try {
@@ -102,21 +154,55 @@ export async function login(credentials: LoginRequest) {
   await withCookieLock(async () => {
     const { data } = await apiClient.post<LoginResult>('/auth/login', credentials)
     generation++
+    markLogout(false)
     storeToken(data)
     channel?.postMessage('login')
   })
 }
 
-export async function logout() {
+async function revokeSession(previous?: typeof token) {
+  const send = async (value: string) => {
+    await apiClient.post('/auth/logout', undefined, { headers: bearer(value) })
+  }
+  if (previous) {
+    try {
+      await send(previous.value)
+      return
+    } catch (error) {
+      if (getApiError(error).status !== 401) throw error
+    }
+  }
+
   try {
-    await authenticated((accessToken) => withCookieLock(
-      async () => { await apiClient.post('/auth/logout', undefined, { headers: bearer(accessToken) }) },
-    ))
+    const { data } = await apiClient.post<LoginResult>('/auth/refresh')
+    if (!previous?.subject || previous.subject === subjectOf(data.accessToken)) await send(data.accessToken)
   } catch (error) {
     if (getApiError(error).status !== 401) throw error
   }
+}
+
+function finishLogout(previous?: typeof token) {
+  if (logoutRequest) return logoutRequest
+  logoutRequest = withCookieLock(async () => {
+    if (!hasPendingLogout()) return
+    await revokeSession(previous)
+    markLogout(false)
+  }).catch(() => {
+    // The local session stays closed. A reload cannot restore it while revocation is pending.
+  }).finally(() => { logoutRequest = undefined })
+  return logoutRequest
+}
+
+export function retryLogout() {
+  return finishLogout()
+}
+
+export function logout() {
+  const previous = token
+  markLogout(true)
   reset()
   channel?.postMessage('logout')
+  return finishLogout(previous)
 }
 
 export function bearer(accessToken: string) {

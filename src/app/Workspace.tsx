@@ -11,6 +11,7 @@ import { PageLayout } from '../shared/ui/PageLayout'
 import { ErrorNotice } from '../shared/ui/ResourceView'
 import { isUuid } from '../shared/ui/resource'
 import { HomePage } from '../pages/home/ui/HomePage'
+import { PageErrorBoundary } from './PageErrorBoundary'
 
 const navigation = [
   { path: '/', name: 'Обзор' },
@@ -21,6 +22,7 @@ const navigation = [
 ]
 
 function WorkspaceLayout() {
+  const { pathname } = useLocation()
   const { status, versions } = useRealtime()
   const summary = useResource('alert-summary', versions.alerts, alertSummary)
   const action = useAction()
@@ -63,16 +65,18 @@ function WorkspaceLayout() {
             <Chip size="small" variant="outlined" color={connected ? 'success' : 'default'}
               aria-live="polite" label={{
                 connecting: 'Подключение…', online: 'Обновления включены',
-                retrying: 'Переподключение…', limited: 'Без живых измерений',
+                retrying: 'Нет потока · опрос сервера', limited: 'Без живых измерений',
               }[status]} />
           </Container>
         </Box>
         <Container maxWidth="xl" component="main" sx={{ py: { xs: 3, md: 4 } }}>
           <Stack spacing={3}>
             {action.error && <ErrorNotice error={action.error} text="Не удалось завершить сеанс. Повторите выход." />}
-            <Suspense fallback={<LinearProgress aria-label="Загрузка страницы" />}>
-              <Outlet context={summary} />
-            </Suspense>
+            <PageErrorBoundary key={pathname}>
+              <Suspense fallback={<LinearProgress aria-label="Загрузка страницы" />}>
+                <Outlet context={summary} />
+              </Suspense>
+            </PageErrorBoundary>
           </Stack>
         </Container>
       </Box>
@@ -97,7 +101,7 @@ export function Workspace() {
     )
   }
   if (session.status !== 'authenticated') {
-    if (location.pathname === '/') return <HomePage />
+    if (location.pathname === '/' && !session.logoutPending) return <HomePage />
     return <Navigate to="/login" state={{ from: location.pathname + location.search }} replace />
   }
   return (

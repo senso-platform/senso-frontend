@@ -24,8 +24,8 @@ export function ErrorNotice({ error, text, retry }: { error: ApiError; text?: st
   )
 }
 
-export function ResourceStatus({ resource, empty }: {
-  resource: { loading: boolean; error?: ApiError; reload: () => void }; empty?: string
+export function ResourceStatus({ resource, empty, emptyAction }: {
+  resource: { loading: boolean; error?: ApiError; reload: () => void }; empty?: string; emptyAction?: ReactNode
 }) {
   return (
     <>
@@ -34,6 +34,7 @@ export function ResourceStatus({ resource, empty }: {
       {!resource.loading && !resource.error && empty && (
         <Box sx={{ px: 2, py: 2, bgcolor: 'action.hover', borderRadius: 2 }}>
           <Typography variant="body2" color="text.secondary">{empty}</Typography>
+          {emptyAction && <Box sx={{ mt: 1 }}>{emptyAction}</Box>}
         </Box>
       )}
     </>
@@ -130,8 +131,8 @@ export function JsonDetails({ value }: { value: Record<string, unknown> }) {
     : <Typography variant="body2" color="text.secondary">Дополнительных данных нет.</Typography>
 }
 
-export function NameDialog({ title, initial = '', pending, error, onClose, save }: {
-  title: string; initial?: string; pending: boolean; error?: ApiError
+export function NameDialog({ title, initial = '', pending, error, errorText, onClose, save }: {
+  title: string; initial?: string; pending: boolean; error?: ApiError; errorText?: string
   onClose: () => void; save: (name: string) => void
 }) {
   const [name, setName] = useState(initial)
@@ -145,7 +146,7 @@ export function NameDialog({ title, initial = '', pending, error, onClose, save 
         <DialogTitle id="name-dialog-title">{title}</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
-            {error && <ErrorNotice error={error} />}
+            {error && <ErrorNotice error={error} text={errorText} />}
             <TextField autoFocus required label="Название" value={name} disabled={pending}
               onChange={(event) => { setName(event.target.value) }} slotProps={{ htmlInput: { maxLength: 128 } }} />
           </Stack>
@@ -155,6 +156,28 @@ export function NameDialog({ title, initial = '', pending, error, onClose, save 
           <Button type="submit" variant="contained" disabled={pending || !name.trim()}>{pending ? 'Сохранение…' : 'Сохранить'}</Button>
         </DialogActions>
       </Box>
+    </Dialog>
+  )
+}
+
+export function ConfirmActionDialog({ title, description, confirmLabel, pending, error, onClose, confirm }: {
+  title: string; description: string; confirmLabel: string; pending: boolean; error?: ApiError
+  onClose: () => void; confirm: () => void
+}) {
+  return (
+    <Dialog open onClose={pending ? undefined : onClose} fullWidth maxWidth="xs"
+      aria-labelledby="confirm-action-title" aria-describedby="confirm-action-description">
+      <DialogTitle id="confirm-action-title">{title}</DialogTitle>
+      <DialogContent>
+        <Stack spacing={2}>
+          <Typography id="confirm-action-description">{description}</Typography>
+          {error && <ErrorNotice error={error} />}
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button autoFocus disabled={pending} onClick={onClose}>Отмена</Button>
+        <Button color="error" variant="contained" disabled={pending} onClick={confirm}>{confirmLabel}</Button>
+      </DialogActions>
     </Dialog>
   )
 }

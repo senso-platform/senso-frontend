@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import {
   Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Link, Paper, Stack, Table,
   TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography,
@@ -7,11 +7,27 @@ import { Link as RouterLink } from 'react-router'
 import { useRealtime } from '../../../features/realtime/model/realtime'
 import { createGateway, listGateways } from '../../../shared/api/platform'
 import type { GatewayRegistration } from '../../../shared/api/platform'
+import { sessionSubject } from '../../../shared/api/session'
 import { useAction } from '../../../shared/api/useAction'
 import { useResource } from '../../../shared/api/useResource'
 import { CursorControls, NameDialog, PageTitle, ResourceStatus, StatusChip } from '../../../shared/ui/ResourceView'
-import { formatDate } from '../../../shared/ui/resource'
+import { formatDate, isUuid } from '../../../shared/ui/resource'
 import { useCursor } from '../../../shared/ui/useCursor'
+
+type RegistrationAttempt = { name: string; key: string }
+
+function storedAttempt(storageKey?: string): RegistrationAttempt | undefined {
+  if (!storageKey) return undefined
+  try {
+    const data: unknown = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null')
+    if (typeof data === 'object' && data && 'name' in data && typeof data.name === 'string'
+      && 'key' in data && typeof data.key === 'string' && isUuid(data.key)) {
+      return { name: data.name, key: data.key }
+    }
+  } catch {
+    return undefined
+  }
+}
 
 export function GatewaysPage() {
   const { versions, invalidate } = useRealtime()
@@ -19,23 +35,42 @@ export function GatewaysPage() {
   const resource = useResource(`gateways:${pagination.cursor ?? ''}`, versions.gateways,
     (signal) => listGateways({ cursor: pagination.cursor }, signal))
   const [creating, setCreating] = useState(false)
+  const [unavailableCredentials, setUnavailableCredentials] = useState<string>()
   const [registration, setRegistration] = useState<GatewayRegistration>()
   const [copyStatus, setCopyStatus] = useState('')
-  const attempt = useRef<{ name: string; key: string }>(undefined)
+  const subject = sessionSubject()
+  const storageKey = subject ? `senso-gateway-attempt:${subject}` : undefined
+  const [attempt, setAttempt] = useState(() => storedAttempt(storageKey))
   const action = useAction()
+
+  function rememberAttempt(next?: RegistrationAttempt) {
+    setAttempt(next)
+    if (!storageKey) return
+    try {
+      if (next) sessionStorage.setItem(storageKey, JSON.stringify(next))
+      else sessionStorage.removeItem(storageKey)
+    } catch {
+      // The current page can still retry the same request using its in-memory key.
+    }
+  }
 
   function create(name: string) {
     void action.run(async () => {
-      if (attempt.current?.name !== name) attempt.current = { name, key: crypto.randomUUID() }
-      const result = await createGateway(name, attempt.current.key)
-      attempt.current = undefined
+      const request = attempt?.name === name ? attempt : { name, key: crypto.randomUUID() }
+      rememberAttempt(request)
+      const result = await createGateway(name, request.key)
+      rememberAttempt()
       setCopyStatus('')
       setRegistration(result)
       setCreating(false)
       pagination.reset()
       invalidate('gateways')
     }, (error) => {
-      if (error.status === 409) invalidate('gateways')
+      if (error.status === 409) {
+        setCreating(false)
+        setUnavailableCredentials(name)
+        invalidate('gateways')
+      }
     })
   }
 
@@ -52,7 +87,9 @@ export function GatewaysPage() {
     <>
       <PageTitle title="Шлюзы" description="Подключения MQTT, состояние и версия прошивки"
         action={<Button variant="contained" onClick={() => { action.clear(); setCreating(true) }}>Добавить шлюз</Button>} />
-      <ResourceStatus resource={resource} empty={resource.data?.items.length === 0 ? 'На этой странице шлюзов нет.' : undefined} />
+      <ResourceStatus resource={resource} empty={resource.data?.items.length === 0
+        ? (pagination.index ? 'На этой странице шлюзов нет.' : 'Добавьте шлюз и используйте выданные MQTT-данные в настройках шлюза или эмулятора.')
+        : undefined} />
       {!!resource.data?.items.length && (
         <TableContainer component={Paper}>
           <Table aria-label="Шлюзы">
@@ -76,8 +113,31 @@ export function GatewaysPage() {
       )}
       <CursorControls {...pagination} next={resource.data?.nextCursor} loading={resource.loading} />
       {creating && (
-        <NameDialog title="Добавить шлюз" pending={action.pending} error={action.error}
+        <NameDialog title="Добавить шлюз" initial={attempt?.name} pending={action.pending} error={action.error}
+          errorText={action.error && (action.error.kind === 'network' || (action.error.status ?? 0) >= 500)
+            ? 'Подтверждение от сервера не получено. Повторите сохранение с тем же названием, чтобы проверить результат без дубликата.'
+            : undefined}
           save={create} onClose={() => { setCreating(false) }} />
+      )}
+      {unavailableCredentials && (
+        <Dialog open fullWidth maxWidth="sm" aria-labelledby="mqtt-credentials-unavailable">
+          <DialogTitle id="mqtt-credentials-unavailable">Шлюз уже создан</DialogTitle>
+          <DialogContent>
+            <Stack spacing={2} sx={{ pt: 1 }}>
+              <Alert severity="warning">Ответ с одноразовым MQTT-паролем шлюза «{unavailableCredentials}» не получен. Платформа повторно его не выдаёт.</Alert>
+              <Typography variant="body2">Запись видна в списке. Чтобы получить новые данные подключения, создайте другой шлюз с отличимым названием.</Typography>
+            </Stack>
+          </DialogContent>
+          <DialogActions sx={{ flexWrap: 'wrap' }}>
+            <Button onClick={() => { setUnavailableCredentials(undefined) }}>К списку шлюзов</Button>
+            <Button variant="contained" onClick={() => {
+              rememberAttempt()
+              action.clear()
+              setUnavailableCredentials(undefined)
+              setCreating(true)
+            }}>Создать другой шлюз</Button>
+          </DialogActions>
+        </Dialog>
       )}
       {registration && (
         <Dialog open fullWidth maxWidth="sm" aria-labelledby="mqtt-credentials-title">

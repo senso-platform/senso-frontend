@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Button, Divider, Link, Stack } from '@mui/material'
 import { Link as RouterLink, useParams } from 'react-router'
 import { useRealtime } from '../../../features/realtime/model/realtime'
@@ -5,7 +6,7 @@ import { alertHistory, changeAlert, getAlert } from '../../../shared/api/platfor
 import type { AlertAction } from '../../../shared/api/platform'
 import { useAction } from '../../../shared/api/useAction'
 import { useResource } from '../../../shared/api/useResource'
-import { Details, ErrorNotice, JsonDetails, PageTitle, Panel, ResourceStatus, StatusChip } from '../../../shared/ui/ResourceView'
+import { ConfirmActionDialog, Details, ErrorNotice, JsonDetails, PageTitle, Panel, ResourceStatus, StatusChip } from '../../../shared/ui/ResourceView'
 import { formatDate, formatNumber, isUuid, statusLabel } from '../../../shared/ui/resource'
 import { useListPath } from '../../../shared/ui/useListPath'
 
@@ -21,11 +22,13 @@ function AlertDetails({ id }: { id: string }) {
   const resource = useResource(`alert:${id}`, versions.alerts, (signal) => getAlert(id, signal))
   const history = useResource(`history:${id}`, versions.alerts, (signal) => alertHistory(id, signal))
   const action = useAction()
+  const [confirming, setConfirming] = useState(false)
   const alert = resource.data
 
   function transition(next: AlertAction) {
     void action.run(async () => {
       await changeAlert(id, next)
+      setConfirming(false)
       invalidate('alerts')
     }, (error) => { if (error.status === 409) invalidate('alerts') })
   }
@@ -39,7 +42,7 @@ function AlertDetails({ id }: { id: string }) {
         <>
           <Panel title="Сведения о событии">
             <Stack spacing={2}>
-              {action.error && <ErrorNotice error={action.error} />}
+              {!confirming && action.error && <ErrorNotice error={action.error} />}
               <Details rows={[
                 ['Статус', <StatusChip value={alert.status} />], ['Важность', <StatusChip value={alert.severity} />],
                 ['Источник', statusLabel(alert.source)], ['Срабатывания', formatNumber(alert.occurrences)],
@@ -53,7 +56,8 @@ function AlertDetails({ id }: { id: string }) {
               {alert.status !== 'RESOLVED' && <Stack direction="row" spacing={1}>
                 {alert.status === 'OPEN' && <Button variant="contained" disabled={action.pending || resource.loading}
                   onClick={() => { transition('acknowledge') }}>Подтвердить</Button>}
-                <Button variant="outlined" disabled={action.pending || resource.loading} onClick={() => { transition('resolve') }}>Закрыть</Button>
+                <Button variant="outlined" disabled={action.pending || resource.loading}
+                  onClick={() => { action.clear(); setConfirming(true) }}>Закрыть</Button>
               </Stack>}
             </Stack>
           </Panel>
@@ -73,6 +77,12 @@ function AlertDetails({ id }: { id: string }) {
           ))}
         </Stack>
       </Panel>}
+      {confirming && alert && (
+        <ConfirmActionDialog title={`Закрыть алерт «${alert.message || alert.code}»?`}
+          description="Алерт уйдёт из списка незакрытых. Закрытие останется в истории обработки."
+          confirmLabel="Закрыть алерт" pending={action.pending} error={action.error}
+          confirm={() => { transition('resolve') }} onClose={() => { action.clear(); setConfirming(false) }} />
+      )}
     </>
   )
 }
