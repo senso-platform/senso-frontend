@@ -17,9 +17,106 @@ export interface paths {
     /** Profile of the authenticated user */
     get: operations["getCurrentUser"];
   };
-  "/debug/devices/{gatewayId}/{deviceId}/latest": {
-    /** TEMPORARY (Sprint 1 demo, removed in S3). Latest stored measurement per metric. Served only under the local profile; deviceId here is the raw gateway-side id. */
-    get: operations["getDebugLatestMeasurements"];
+  "/auth/refresh": {
+    /** Rotate the refresh_token cookie and issue a new access token */
+    post: operations["refresh"];
+  };
+  "/auth/logout": {
+    /**
+     * Revoke the current refresh session and expire its cookie
+     * @description Send the Bearer token and the refresh_token cookie. An absent cookie is ignored.
+     */
+    post: operations["logout"];
+  };
+  "/gateways": {
+    /** List gateways owned by the current user */
+    get: operations["listGateways"];
+    /** Register a gateway and obtain MQTT credentials once */
+    post: operations["createGateway"];
+  };
+  "/gateways/{id}": {
+    /** Get an owned gateway by platform UUID */
+    get: operations["getGateway"];
+    /** Rename an owned gateway */
+    patch: operations["renameGateway"];
+    parameters: {
+      path: {
+        id: string;
+      };
+    };
+  };
+  "/devices": {
+    /** List devices owned by the current user */
+    get: operations["listDevices"];
+  };
+  "/devices/{id}": {
+    /** Get an owned device by platform UUID */
+    get: operations["getDevice"];
+    /** Rename an owned device */
+    patch: operations["renameDevice"];
+    parameters: {
+      path: {
+        id: string;
+      };
+    };
+  };
+  "/devices/{id}:approve": {
+    /** Approve a pending device */
+    post: operations["approveDevice"];
+  };
+  "/devices/{id}:reject": {
+    /** Reject a pending device */
+    post: operations["rejectDevice"];
+  };
+  "/devices/{id}:disable": {
+    /** Disable an active device */
+    post: operations["disableDevice"];
+  };
+  "/devices/{id}:enable": {
+    /** Enable a disabled device */
+    post: operations["enableDevice"];
+  };
+  "/devices/{id}/latest": {
+    /** Get the latest stored value of each metric of an owned device */
+    get: operations["getLatestMeasurements"];
+  };
+  "/devices/{id}/measurements": {
+    /**
+     * Get a time series for one metric of an owned device
+     * @description The time range includes from and excludes to. Aggregates are selected by their UTC bucket start. Raw requests longer than 6 hours or exceeding 10000 points automatically use a coarser resolution. The maximum range is 6 days for 1m and 365 days for 1h.
+     */
+    get: operations["getMeasurements"];
+  };
+  "/stream": {
+    /**
+     * Subscribe to owner notifications and optional live telemetry
+     * @description Bearer-authenticated SSE. stream.ready carries connectionId, deviceIds and closesAt. alert.created and alert.updated include alertId. device.updated and gateway.status identify the changed resource. telemetry carries deviceId, ts and metrics. Refresh at JWT expiration and reconnect. Reload snapshots because events are not replayed.
+     */
+    get: operations["stream"];
+  };
+  "/alerts": {
+    /** List alerts by last occurrence, newest first */
+    get: operations["listAlerts"];
+  };
+  "/alerts/summary": {
+    /** Count alerts of the current user */
+    get: operations["getAlertSummary"];
+  };
+  "/alerts/{id}": {
+    /** Get an owned alert */
+    get: operations["getAlert"];
+  };
+  "/alerts/{id}/history": {
+    /** Get lifecycle transitions, oldest first */
+    get: operations["getAlertHistory"];
+  };
+  "/alerts/{id}:acknowledge": {
+    /** Acknowledge an open alert */
+    post: operations["acknowledgeAlert"];
+  };
+  "/alerts/{id}:resolve": {
+    /** Resolve an alert */
+    post: operations["resolveAlert"];
   };
 }
 
@@ -58,13 +155,179 @@ export interface components {
       /** Format: date-time */
       createdAt: string;
     };
+    ResourceNameRequest: {
+      name: string;
+    };
+    GatewayDto: {
+      /** Format: uuid */
+      id: string;
+      /** @description Gateway id and username for MQTT */
+      externalId: string;
+      name: string;
+      state: components["schemas"]["GatewayConnectionState"];
+      /** Format: date-time */
+      lastSeenAt?: string;
+      firmware?: string;
+      /** Format: date-time */
+      createdAt: string;
+    };
+    /** @enum {string} */
+    GatewayConnectionState: "UNKNOWN" | "ONLINE" | "DEGRADED" | "OFFLINE";
+    GatewayRegistration: {
+      gateway: components["schemas"]["GatewayDto"];
+      /**
+       * Format: password
+       * @description MQTT password disclosed only upon registration
+       */
+      mqttPassword: string;
+    };
+    GatewayPage: {
+      items: components["schemas"]["GatewayDto"][];
+      nextCursor?: string;
+    };
+    DeviceDto: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      gatewayId: string;
+      externalId: string;
+      name?: string;
+      deviceType: string;
+      status: components["schemas"]["DeviceLifecycleStatus"];
+      connectivity: components["schemas"]["DeviceConnectivity"];
+      capabilities: components["schemas"]["DeviceCapabilityDto"][];
+      metadata: {
+        [key: string]: unknown;
+      };
+      /** Format: date-time */
+      lastSeenAt?: string;
+      /** Format: uuid */
+      approvedBy?: string;
+      /** Format: date-time */
+      approvedAt?: string;
+      /** Format: date-time */
+      createdAt: string;
+    };
+    /** @enum {string} */
+    DeviceLifecycleStatus: "PENDING" | "ACTIVE" | "REJECTED" | "DISABLED";
+    /** @enum {string} */
+    DeviceConnectivity: "UNKNOWN" | "ONLINE" | "OFFLINE";
+    DeviceCapabilityDto: {
+      metric: string;
+      unit?: string;
+    };
+    DevicePage: {
+      items: components["schemas"]["DeviceDto"][];
+      nextCursor?: string;
+    };
     MeasurementDto: {
-      /** @description Gateway-side external device id (debug only, not the platform UUID) */
+      /** Format: uuid */
       deviceId: string;
       metric: string;
+      /** Format: double */
       value: number;
       /** Format: date-time */
       ts: string;
+    };
+    TelemetryHistoryDto: {
+      resolution: string;
+      points: components["schemas"]["TelemetryPointDto"][];
+    };
+    TelemetryPointDto: {
+      /** Format: date-time */
+      ts: string;
+      /**
+       * Format: double
+       * @description The stored value for a raw point or average for an aggregated bucket
+       */
+      value: number;
+      /**
+       * Format: double
+       * @description Present for aggregated buckets
+       */
+      min?: number;
+      /**
+       * Format: double
+       * @description Present for aggregated buckets
+       */
+      max?: number;
+      /**
+       * Format: int64
+       * @description Present for aggregated buckets
+       */
+      samples?: number;
+    };
+    /** @enum {string} */
+    AlertSeverityDto: "INFO" | "WARNING" | "CRITICAL";
+    /** @enum {string} */
+    AlertStatusDto: "OPEN" | "ACKNOWLEDGED" | "RESOLVED";
+    /** @enum {string} */
+    AlertSourceDto: "GATEWAY_IDS" | "SYSTEM" | "SERVER_RULE";
+    AlertDto: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      gatewayId: string;
+      /** Format: uuid */
+      deviceId?: string;
+      source: components["schemas"]["AlertSourceDto"];
+      severity: components["schemas"]["AlertSeverityDto"];
+      code: string;
+      message: string;
+      details: {
+        [key: string]: unknown;
+      };
+      status: components["schemas"]["AlertStatusDto"];
+      occurrences: number;
+      /** Format: date-time */
+      firstOccurredAt: string;
+      /** Format: date-time */
+      lastOccurredAt: string;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: uuid */
+      acknowledgedBy?: string;
+      /** Format: date-time */
+      acknowledgedAt?: string;
+      /** Format: uuid */
+      resolvedBy?: string;
+      /** Format: date-time */
+      resolvedAt?: string;
+    };
+    AlertPage: {
+      items: components["schemas"]["AlertDto"][];
+      nextCursor?: string;
+    };
+    /** @description At most one entry per lifecycle state. Repeated detections increase occurrences. */
+    AlertHistoryDto: {
+      items: components["schemas"]["AlertTransitionDto"][];
+    };
+    AlertTransitionDto: {
+      /** Format: date-time */
+      at: string;
+      /** Format: uuid */
+      actor?: string;
+      /** @enum {string} */
+      action: "RAISED" | "ACKNOWLEDGED" | "RESOLVED";
+      details: {
+        [key: string]: unknown;
+      };
+    };
+    AlertSummaryDto: {
+      /** Format: int64 */
+      open: number;
+      /** Format: int64 */
+      acknowledged: number;
+      /** Format: int64 */
+      resolved: number;
+      /** Format: int64 */
+      unresolved: number;
+      /** Format: int64 */
+      criticalUnresolved: number;
+      /** Format: int64 */
+      warningUnresolved: number;
+      /** Format: int64 */
+      infoUnresolved: number;
     };
     /** @description RFC 9457 application/problem+json */
     Problem: {
@@ -75,8 +338,9 @@ export interface components {
       instance?: string;
       traceId?: string;
       errors?: {
-        [key: string]: string[];
-      };
+          field: string;
+          message: string;
+        }[];
     };
   };
   responses: {
@@ -150,19 +414,421 @@ export interface operations {
       default: components["responses"]["Problem"];
     };
   };
-  /** TEMPORARY (Sprint 1 demo, removed in S3). Latest stored measurement per metric. Served only under the local profile; deviceId here is the raw gateway-side id. */
-  getDebugLatestMeasurements: {
+  /** Rotate the refresh_token cookie and issue a new access token */
+  refresh: {
+    responses: {
+      /** @description Session renewed. Reuse of a rotated token revokes the family. */
+      200: {
+        headers: {
+          "Set-Cookie"?: string;
+        };
+        content: {
+          "application/json": components["schemas"]["LoginResponse"];
+        };
+      };
+      401: components["responses"]["Problem"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  /**
+   * Revoke the current refresh session and expire its cookie
+   * @description Send the Bearer token and the refresh_token cookie. An absent cookie is ignored.
+   */
+  logout: {
+    responses: {
+      /** @description Logged out */
+      204: {
+        headers: {
+          "Set-Cookie"?: string;
+        };
+        content: never;
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  /** List gateways owned by the current user */
+  listGateways: {
     parameters: {
-      path: {
-        gatewayId: string;
-        deviceId: string;
+      query?: {
+        limit?: number;
+        cursor?: string;
       };
     };
     responses: {
-      /** @description Latest values, one per metric */
+      /** @description Gateways in descending creation order */
+      200: {
+        content: {
+          "application/json": components["schemas"]["GatewayPage"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  /** Register a gateway and obtain MQTT credentials once */
+  createGateway: {
+    parameters: {
+      header?: {
+        /** @description A key already used by this user returns 409 without disclosing credentials. */
+        "Idempotency-Key"?: string;
+      };
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ResourceNameRequest"];
+      };
+    };
+    responses: {
+      /** @description Gateway created */
+      201: {
+        headers: {
+          /** @description URL of the created gateway */
+          Location?: string;
+          /** @description Prevent storage of the credential response */
+          "Cache-Control"?: "no-store";
+        };
+        content: {
+          "application/json": components["schemas"]["GatewayRegistration"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  /** Get an owned gateway by platform UUID */
+  getGateway: {
+    parameters: {
+      path: {
+        id: string;
+      };
+    };
+    responses: {
+      /** @description Gateway details */
+      200: {
+        content: {
+          "application/json": components["schemas"]["GatewayDto"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  /** Rename an owned gateway */
+  renameGateway: {
+    parameters: {
+      path: {
+        id: string;
+      };
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ResourceNameRequest"];
+      };
+    };
+    responses: {
+      /** @description Gateway details after the update */
+      200: {
+        content: {
+          "application/json": components["schemas"]["GatewayDto"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  /** List devices owned by the current user */
+  listDevices: {
+    parameters: {
+      query?: {
+        gatewayId?: string;
+        status?: components["schemas"]["DeviceLifecycleStatus"];
+        connectivity?: components["schemas"]["DeviceConnectivity"];
+        type?: string;
+        /** @description Case-insensitive prefix of device name or external id */
+        q?: string;
+        limit?: number;
+        cursor?: string;
+      };
+    };
+    responses: {
+      /** @description Devices in descending creation order */
+      200: {
+        content: {
+          "application/json": components["schemas"]["DevicePage"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  /** Get an owned device by platform UUID */
+  getDevice: {
+    parameters: {
+      path: {
+        id: string;
+      };
+    };
+    responses: {
+      /** @description Device details */
+      200: {
+        content: {
+          "application/json": components["schemas"]["DeviceDto"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  /** Rename an owned device */
+  renameDevice: {
+    parameters: {
+      path: {
+        id: string;
+      };
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ResourceNameRequest"];
+      };
+    };
+    responses: {
+      /** @description Device details after the update */
+      200: {
+        content: {
+          "application/json": components["schemas"]["DeviceDto"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  /** Approve a pending device */
+  approveDevice: {
+    parameters: {
+      path: {
+        id: string;
+      };
+    };
+    responses: {
+      /** @description Device details after the update */
+      200: {
+        content: {
+          "application/json": components["schemas"]["DeviceDto"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  /** Reject a pending device */
+  rejectDevice: {
+    parameters: {
+      path: {
+        id: string;
+      };
+    };
+    responses: {
+      /** @description Device details after the update */
+      200: {
+        content: {
+          "application/json": components["schemas"]["DeviceDto"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  /** Disable an active device */
+  disableDevice: {
+    parameters: {
+      path: {
+        id: string;
+      };
+    };
+    responses: {
+      /** @description Device details after the update */
+      200: {
+        content: {
+          "application/json": components["schemas"]["DeviceDto"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  /** Enable a disabled device */
+  enableDevice: {
+    parameters: {
+      path: {
+        id: string;
+      };
+    };
+    responses: {
+      /** @description Device details after the update */
+      200: {
+        content: {
+          "application/json": components["schemas"]["DeviceDto"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  /** Get the latest stored value of each metric of an owned device */
+  getLatestMeasurements: {
+    parameters: {
+      path: {
+        id: string;
+      };
+    };
+    responses: {
+      /** @description One reading per metric, ordered by metric name. An empty array means no readings. */
       200: {
         content: {
           "application/json": components["schemas"]["MeasurementDto"][];
+        };
+      };
+      404: components["responses"]["Problem"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  /**
+   * Get a time series for one metric of an owned device
+   * @description The time range includes from and excludes to. Aggregates are selected by their UTC bucket start. Raw requests longer than 6 hours or exceeding 10000 points automatically use a coarser resolution. The maximum range is 6 days for 1m and 365 days for 1h.
+   */
+  getMeasurements: {
+    parameters: {
+      query: {
+        metric: string;
+        from: string;
+        to: string;
+        resolution?: string;
+      };
+      path: {
+        id: string;
+      };
+    };
+    responses: {
+      /** @description Actual resolution and points in ascending time order */
+      200: {
+        content: {
+          "application/json": components["schemas"]["TelemetryHistoryDto"];
+        };
+      };
+      400: components["responses"]["Problem"];
+      404: components["responses"]["Problem"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  /**
+   * Subscribe to owner notifications and optional live telemetry
+   * @description Bearer-authenticated SSE. stream.ready carries connectionId, deviceIds and closesAt. alert.created and alert.updated include alertId. device.updated and gateway.status identify the changed resource. telemetry carries deviceId, ts and metrics. Refresh at JWT expiration and reconnect. Reload snapshots because events are not replayed.
+   */
+  stream: {
+    parameters: {
+      query?: {
+        deviceIds?: string[];
+      };
+    };
+    responses: {
+      /** @description SSE with JSON data and heartbeat comments */
+      200: {
+        content: {
+          "text/event-stream": string;
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  /** List alerts by last occurrence, newest first */
+  listAlerts: {
+    parameters: {
+      query?: {
+        deviceId?: string;
+        gatewayId?: string;
+        severity?: components["schemas"]["AlertSeverityDto"];
+        status?: components["schemas"]["AlertStatusDto"];
+        source?: components["schemas"]["AlertSourceDto"];
+        from?: string;
+        to?: string;
+        limit?: number;
+        cursor?: string;
+      };
+    };
+    responses: {
+      /** @description List alerts by last occurrence, newest first */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AlertPage"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  /** Count alerts of the current user */
+  getAlertSummary: {
+    responses: {
+      /** @description Count alerts of the current user */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AlertSummaryDto"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  /** Get an owned alert */
+  getAlert: {
+    parameters: {
+      path: {
+        id: string;
+      };
+    };
+    responses: {
+      /** @description Get an owned alert */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AlertDto"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  /** Get lifecycle transitions, oldest first */
+  getAlertHistory: {
+    parameters: {
+      path: {
+        id: string;
+      };
+    };
+    responses: {
+      /** @description Get lifecycle transitions, oldest first */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AlertHistoryDto"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  /** Acknowledge an open alert */
+  acknowledgeAlert: {
+    parameters: {
+      path: {
+        id: string;
+      };
+    };
+    responses: {
+      /** @description Acknowledge an open alert */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AlertDto"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  /** Resolve an alert */
+  resolveAlert: {
+    parameters: {
+      path: {
+        id: string;
+      };
+    };
+    responses: {
+      /** @description Resolve an alert */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AlertDto"];
         };
       };
       default: components["responses"]["Problem"];

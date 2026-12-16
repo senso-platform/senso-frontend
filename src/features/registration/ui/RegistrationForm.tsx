@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Alert, AlertTitle, Button, InputAdornment, Stack, TextField, Typography } from '@mui/material'
+import { Link } from 'react-router'
 import { getApiError } from '../../../shared/api/errors'
 import type { ApiError } from '../../../shared/api/errors'
 import { register } from '../api/register'
@@ -86,7 +87,13 @@ export function RegistrationForm() {
       setValues({ email: '', displayName: '', password: '' })
       setShowPassword(false)
     } catch (error: unknown) {
-      setApiError(getApiError(error))
+      const problem = getApiError(error)
+      setApiError(problem)
+      const rejectedFields: FieldErrors = {}
+      for (const { field, message } of problem.fields ?? []) {
+        if (field === 'email' || field === 'displayName' || field === 'password') rejectedFields[field] = message
+      }
+      setFieldErrors(rejectedFields)
     } finally {
       submitting.current = false
       setIsSubmitting(false)
@@ -95,10 +102,13 @@ export function RegistrationForm() {
 
   if (user) {
     return (
-      <Alert severity="success" role="status" sx={{ width: '100%', textAlign: 'left' }}>
-        <AlertTitle>Аккаунт создан</AlertTitle>
-        Вы успешно зарегистрировались в SensoBazaar. Электронная почта: {user.email}.
-      </Alert>
+      <Stack spacing={2} sx={{ width: '100%' }}>
+        <Alert severity="success" role="status" sx={{ textAlign: 'left' }}>
+          <AlertTitle>Аккаунт создан</AlertTitle>
+          Вы успешно зарегистрировались в SensoBazaar. Электронная почта: {user.email}.
+        </Alert>
+        <Button component={Link} to="/login" variant="contained">Войти</Button>
+      </Stack>
     )
   }
 

@@ -9,9 +9,8 @@ export function HomePage() {
       <Typography sx={{ color: 'text.secondary' }}>
         Платформа мониторинга IoT-устройств
       </Typography>
-      <Button component={RouterLink} to="/register" variant="contained">
-        Создать аккаунт
-      </Button>
+      <Button component={RouterLink} to="/login" variant="contained">Войти</Button>
+      <Button component={RouterLink} to="/register">Создать аккаунт</Button>
     </PageLayout>
   )
 }

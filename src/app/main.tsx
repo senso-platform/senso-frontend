@@ -7,12 +7,15 @@ import { CssBaseline, ThemeProvider } from '@mui/material'
 import { BrowserRouter } from 'react-router'
 import { App } from './App'
 import { theme } from './theme'
+import { restoreSession } from '../shared/api/session'
 
 const root = document.getElementById('root')
 
 if (!root) {
   throw new Error('Не найден корневой элемент приложения')
 }
+
+void restoreSession()
 
 createRoot(root).render(
   <StrictMode>
