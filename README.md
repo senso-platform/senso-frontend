@@ -5,6 +5,8 @@ Frontend учебной платформы мониторинга IoT-устро
 Стек: React, TypeScript (strict), Vite, React Router, Material UI, Emotion, Axios и ESLint.
 Менеджер пакетов — npm. Шрифт Roboto поставляется локально вместе с приложением.
 
+[Краткое руководство со скриншотами и запуском эмулятора](docs/user-guide.md)
+
 ## Запуск
 
 Требуются Node.js 24.15+ и npm 11+.
