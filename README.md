@@ -5,7 +5,7 @@ Frontend учебной платформы мониторинга IoT-устро
 Стек: React, TypeScript (strict), Vite, React Router, Material UI, Emotion, Axios и ESLint.
 Менеджер пакетов — npm. Шрифт Roboto поставляется локально вместе с приложением.
 
-[Краткое руководство со скриншотами и запуском эмулятора](docs/user-guide.md)
+[Архитектура фронтенда за две минуты](docs/architecture.md) · [Как работает SensoBazaar](docs/system-overview.md) · [Краткое руководство со скриншотами и запуском эмулятора](docs/user-guide.md)
 
 ## Запуск
 
