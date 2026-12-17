@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev": "vite",
+    "dev:demo": "node --env-file-if-exists=.env.demo.local scripts/dev-demo.mjs",
     "build": "tsc --noEmit && vite build",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",

@@ -66,7 +66,7 @@ function HistoryResult({ deviceId, query, revision, unit }: { deviceId: string; 
   return (
     <>
       {data && <Typography variant="subtitle2">
-        {metricLabel(query.metric)} · {formatDate(query.from)} — {formatDate(query.to)}
+        {metricLabel(query.metric)} · Период запроса {formatDate(query.from)} — {formatDate(query.to)}
       </Typography>}
       <ResourceStatus resource={history} empty={data?.points.length === 0 ? 'За выбранный период измерений нет.' : undefined} />
       {!!data?.points.length && <Typography variant="body2" color="text.secondary">
@@ -76,7 +76,7 @@ function HistoryResult({ deviceId, query, revision, unit }: { deviceId: string; 
       </Typography>}
       {!!data?.points.length && (
         <>
-          <MeasurementChart points={data.points} metric={metricLabel(query.metric)} unit={unit}
+          <MeasurementChart key={requestKey} points={data.points} metric={metricLabel(query.metric)} unit={unit}
             from={query.from} to={query.to} resolution={data.resolution} />
           <PointsTable key={requestKey} points={data.points} aggregated={data.resolution !== 'raw'} />
         </>
